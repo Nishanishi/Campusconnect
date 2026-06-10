@@ -1,7 +1,6 @@
 import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
-import { db } from "./db";
 
 const JWT_SECRET = process.env.JWT_SECRET || "campuscompass_super_secret_fallback_key_123456";
 
@@ -62,7 +61,17 @@ export async function getFullUserFromRequest(req?: NextRequest) {
   const payload = await getUserFromRequest(req);
   if (!payload) return null;
 
+  if (process.env.BYPASS_DATABASE === "true") {
+    return {
+      id: payload.userId,
+      email: payload.email,
+      name: payload.name,
+      createdAt: new Date(),
+    };
+  }
+
   try {
+    const { db } = await import("./db");
     const user = await db.user.findUnique({
       where: { id: payload.userId },
       select: {

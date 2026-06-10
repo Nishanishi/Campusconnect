@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as bcrypt from "bcryptjs";
-import { db } from "@/lib/db";
 import { signToken } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
@@ -23,6 +22,7 @@ export async function POST(req: NextRequest) {
     let useFallback = process.env.BYPASS_DATABASE === "true";
     if (!useFallback) {
       try {
+        const { db } = await import("@/lib/db");
         user = await db.user.findUnique({
           where: { email: email.toLowerCase().trim() },
         });
