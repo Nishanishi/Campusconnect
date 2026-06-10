@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
 import { getUserFromRequest } from "@/lib/auth";
 import { mockColleges } from "@/lib/mockColleges";
 
@@ -28,17 +27,18 @@ export async function GET(req: NextRequest) {
   try {
     const payload = await getUserFromRequest(req);
 
-    // If not authenticated, we block database access, but allow guest cookie-based preview if wanted.
-    // Requirement: "Only logged-in users can save colleges."
-    // So if no auth payload, return 401.
     if (!payload) {
       return NextResponse.json({ error: "Unauthorized. Please log in to view saved colleges." }, { status: 401 });
     }
 
+    if (process.env.BYPASS_DATABASE === "true") {
+      const savedIds = getFallbackSavedIds(req);
+      const data = mockColleges.filter((c) => savedIds.includes(c.id));
+      return NextResponse.json({ success: true, data, source: "fallback" });
+    }
+
     try {
-      if (process.env.BYPASS_DATABASE === "true") {
-        throw new Error("Database connection bypassed by environment config");
-      }
+      const { db } = await import("@/lib/db");
       const savedColleges = await db.savedCollege.findMany({
         where: { userId: payload.userId },
         include: {
@@ -100,10 +100,24 @@ export async function POST(req: NextRequest) {
 
     const { collegeId } = body;
 
-    try {
-      if (process.env.BYPASS_DATABASE === "true") {
-        throw new Error("Database connection bypassed by environment config");
+    if (process.env.BYPASS_DATABASE === "true") {
+      const savedIds = getFallbackSavedIds(req);
+      if (!savedIds.includes(collegeId)) {
+        savedIds.push(collegeId);
       }
+
+      const response = NextResponse.json({
+        success: true,
+        message: "College saved in session successfully (fallback)",
+        data: { userId: payload.userId, collegeId }
+      });
+
+      setFallbackSavedIds(response, savedIds);
+      return response;
+    }
+
+    try {
+      const { db } = await import("@/lib/db");
       // Check if already saved
       const existing = await db.savedCollege.findUnique({
         where: {

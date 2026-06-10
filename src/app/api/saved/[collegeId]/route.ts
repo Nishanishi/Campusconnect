@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
 import { getUserFromRequest } from "@/lib/auth";
 
 // Helper to get saved IDs from cookies for fallback
@@ -39,10 +38,21 @@ export async function DELETE(
       return NextResponse.json({ error: "College ID is required" }, { status: 400 });
     }
 
+    if (process.env.BYPASS_DATABASE === "true") {
+      let savedIds = getFallbackSavedIds(req);
+      savedIds = savedIds.filter((id) => id !== collegeId);
+
+      const response = NextResponse.json({
+        success: true,
+        message: "College unsaved from session successfully (fallback)"
+      });
+
+      setFallbackSavedIds(response, savedIds);
+      return response;
+    }
+
     try {
-      if (process.env.BYPASS_DATABASE === "true") {
-        throw new Error("Database connection bypassed by environment config");
-      }
+      const { db } = await import("@/lib/db");
       // Find the saved college record and delete it
       // Prisma delete requires an ID, or deleteMany where userId and collegeId match
       const deletedInfo = await db.savedCollege.deleteMany({

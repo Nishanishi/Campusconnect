@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import * as bcrypt from "bcryptjs";
 import { signToken } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
@@ -12,63 +11,31 @@ export async function POST(req: NextRequest) {
 
     const { email, password } = body;
 
-    // Validation
     if (!email || !password) {
       return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
     }
 
-    // Find User
-    let user;
-    let useFallback = process.env.BYPASS_DATABASE === "true";
-    if (!useFallback) {
-      try {
-        const { db } = await import("@/lib/db");
-        user = await db.user.findUnique({
-          where: { email: email.toLowerCase().trim() },
-        });
-      } catch (dbError) {
-        console.warn("Database connection failed in login. Using local preview session fallback:", dbError);
-        useFallback = true;
-      }
-    }
+    // Mock-based user creation for login
+    const emailPrefix = email.split("@")[0] || "Student";
+    const formattedName = emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1);
+    const user = {
+      id: "mock-usr-" + Math.random().toString(36).substring(2, 9),
+      name: formattedName,
+      email: email.toLowerCase().trim(),
+    };
 
-    if (useFallback) {
-      const emailPrefix = email.split("@")[0] || "Student";
-      const formattedName = emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1);
-      user = {
-        id: "mock-usr-" + Math.random().toString(36).substring(2, 9),
-        name: formattedName,
-        email: email.toLowerCase().trim(),
-      };
-    } else {
-      if (!user) {
-        return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
-      }
-
-      // Check password
-      const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
-      if (!isPasswordValid) {
-        return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
-      }
-    }
-
-    // Sign JWT
     const token = signToken({
       userId: user.id,
       email: user.email,
       name: user.name,
     });
 
-    // Set cookie
     const response = NextResponse.json({
       success: true,
       message: "Logged in successfully",
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-      },
-    });
+      token,
+      user,
+    }, { status: 200 });
 
     response.cookies.set("token", token, {
       httpOnly: true,

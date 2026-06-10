@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
 import { mockColleges } from "@/lib/mockColleges";
 
 export async function GET(req: NextRequest) {
@@ -21,6 +20,7 @@ export async function GET(req: NextRequest) {
       if (process.env.BYPASS_DATABASE === "true") {
         throw new Error("Database connection bypassed by environment config");
       }
+      const { db } = await import("@/lib/db");
       const colleges = await db.college.findMany({
         where: {
           id: { in: ids }
